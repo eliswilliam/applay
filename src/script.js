@@ -146,7 +146,7 @@ function validarEmail(email) {
 
 function validarIdadeMinima(dataIso) {
   const idade = calcularIdade(dataIso);
-  return idade !== null && idade >= 16;
+  return idade !== null && idade > 16;
 }
 
 function atualizarPreviewIdade() {
@@ -162,7 +162,33 @@ function atualizarPreviewIdade() {
 
   badge.textContent = `${idade} anos`;
   badge.className =
-    idade >= 16 ? "age-pill age-valid" : "age-pill age-invalid";
+    idade > 16 ? "age-pill age-valid" : "age-pill age-invalid";
+}
+
+async function verificarCpfDuplicado(cpf, idAtual) {
+  const cpfLimpo = limparDigitos(cpf);
+  const existeNaMemoria = candidatos.some(
+    (c) => limparDigitos(c.cpf) === cpfLimpo && String(c.id) !== String(idAtual)
+  );
+  if (existeNaMemoria) {
+    return true;
+  }
+
+  try {
+    const parametros = new URLSearchParams({ cpf: cpfLimpo });
+    if (idAtual) {
+      parametros.set("ignorarId", String(idAtual));
+    }
+    const resposta = await fetch(`${API_URL}/verificar-cpf?${parametros.toString()}`);
+    if (resposta.ok) {
+      const dados = await resposta.json();
+      return Boolean(dados.existe);
+    }
+  } catch (erro) {
+    return existeNaMemoria;
+  }
+
+  return false;
 }
 
 function removerMarcacoesErro() {
@@ -230,7 +256,7 @@ function fecharModal() {
   limparFormulario();
 }
 
-function validarFormulario(dados, idAtual) {
+async function validarFormulario(dados, idAtual) {
   removerMarcacoesErro();
 
   if (!dados.nome.trim()) {
@@ -252,10 +278,7 @@ function validarFormulario(dados, idAtual) {
     return { mensagem: "Informe um CPF válido.", campo: marcarErroCampo("cpf") };
   }
 
-  const cpfLimpo = limparDigitos(dados.cpf);
-  const cpfExistente = candidatos.some(
-    (c) => limparDigitos(c.cpf) === cpfLimpo && String(c.id) !== String(idAtual)
-  );
+  const cpfExistente = await verificarCpfDuplicado(dados.cpf, idAtual);
   if (cpfExistente) {
     return {
       mensagem: "Já existe um candidato cadastrado com este CPF.",
@@ -272,7 +295,7 @@ function validarFormulario(dados, idAtual) {
 
   if (!validarIdadeMinima(dados.nascimento)) {
     return {
-      mensagem: "O candidato deve ter no mínimo 16 anos de idade.",
+      mensagem: "O candidato deve ter mais de 16 anos de idade.",
       campo: marcarErroCampo("nascimento")
     };
   }
@@ -338,8 +361,15 @@ async function salvar() {
     }
   };
 
-  const erro = validarFormulario(dados, id);
+  const botaoSalvar = document.getElementById("btnSalvar");
+  const conteudoOriginal = botaoSalvar.innerHTML;
+  botaoSalvar.disabled = true;
+  botaoSalvar.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Validando...';
+
+  const erro = await validarFormulario(dados, id);
   if (erro) {
+    botaoSalvar.disabled = false;
+    botaoSalvar.innerHTML = conteudoOriginal;
     await alertaModal.fire({
       icon: "warning",
       title: "Revisão necessária",
@@ -354,9 +384,6 @@ async function salvar() {
     return;
   }
 
-  const botaoSalvar = document.getElementById("btnSalvar");
-  const conteudoOriginal = botaoSalvar.innerHTML;
-  botaoSalvar.disabled = true;
   botaoSalvar.innerHTML = '<i class="fa-solid fa-spinner fa-spin me-2"></i>Salvando...';
 
   try {
@@ -371,6 +398,9 @@ async function salvar() {
 
     const resultado = await resposta.json();
     if (!resposta.ok) {
+      if (resposta.status === 409) {
+        marcarErroCampo("cpf");
+      }
       throw new Error(resultado.erro || "Não foi possível salvar o candidato.");
     }
 
@@ -770,6 +800,17 @@ $(document).ready(function () {
   });
 
   $("#nascimento").on("input change", atualizarPreviewIdade);
+
+  $("#cpf").on("blur", async function () {
+    const valorCpf = this.value;
+    const idAtual = document.getElementById("id").value;
+    if (validarCpf(valorCpf)) {
+      const duplicado = await verificarCpfDuplicado(valorCpf, idAtual);
+      if (duplicado) {
+        this.classList.add("is-invalid");
+      }
+    }
+  });
 
   $("#cpf, #nome, #celular, #email, #nascimento").on("input change", function () {
     this.classList.remove("is-invalid");

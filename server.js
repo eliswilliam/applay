@@ -88,7 +88,7 @@ function validarIdadeMinima(dataIso) {
   if (diferencaMes < 0 || (diferencaMes === 0 && hoje.getDate() < dia)) {
     idade--;
   }
-  return idade >= 16;
+  return idade > 16;
 }
 
 function validarEmail(email) {
@@ -123,7 +123,7 @@ function validarDadosCandidato(dados) {
   }
 
   if (!validarIdadeMinima(nascimento)) {
-    return "O candidato deve ter no mínimo 16 anos de idade.";
+    return "O candidato deve ter mais de 16 anos de idade.";
   }
 
   const possuiHabilidade = Boolean(
@@ -177,6 +177,31 @@ async function inicializarBanco() {
     )
   `);
 }
+
+app.get("/api/candidatos/verificar-cpf", async (req, res) => {
+  const cpfLimpo = limparDigitos(req.query.cpf);
+  const ignorarId = req.query.ignorarId;
+
+  if (cpfLimpo.length !== 11) {
+    return res.json({ existe: false });
+  }
+
+  try {
+    const consulta = ignorarId
+      ? await pool.query(
+          "SELECT id FROM candidatos WHERE regexp_replace(cpf, '\\D', '', 'g') = $1 AND id <> $2 LIMIT 1",
+          [cpfLimpo, ignorarId]
+        )
+      : await pool.query(
+          "SELECT id FROM candidatos WHERE regexp_replace(cpf, '\\D', '', 'g') = $1 LIMIT 1",
+          [cpfLimpo]
+        );
+
+    res.json({ existe: consulta.rowCount > 0 });
+  } catch (erro) {
+    res.status(500).json({ erro: "Erro ao verificar CPF." });
+  }
+});
 
 app.get("/api/candidatos", async (req, res) => {
   try {

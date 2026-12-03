@@ -1,4 +1,4 @@
-# Gestão de Candidatos — Teste Applay
+# Gestão de Candidatos  Teste Applay
 
 Aplicação web full-stack para cadastro, consulta, filtragem, edição, exclusão e exportação de candidatos, integrada ao **PostgreSQL (Neon)** e hospedada no **Microsoft Azure**.
 
